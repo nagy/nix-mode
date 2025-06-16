@@ -13,6 +13,7 @@
   Nix >= 2.19 (and Lix), matching the new command-line interface.
 * flake.lock files open in json-ts-mode when available, falling back
   to js-mode.
+* Introduce nix-nar.el, a package to browse nar files in dired.
 
 ## 1.5.0
 
