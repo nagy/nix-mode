@@ -357,8 +357,7 @@ Return nil for unrecognized version strings."
 (defun nix--process (&rest args)
   (with-temp-buffer
     (let* ((tmpfile  (make-temp-file "nix--process-stderr"))
-	 (cleaned-args (seq-filter #'stringp args))
-	 (exitcode (apply #'call-process `(,nix-executable nil (t ,tmpfile) nil ,@cleaned-args )))
+	 (exitcode (apply #'call-process `(,nix-executable nil (t ,tmpfile) nil ,@(remq nil args))))
 	 (stderr (with-temp-buffer
 		   (insert-file-contents-literally tmpfile)
 		   (buffer-string))))
@@ -369,12 +368,13 @@ Return nil for unrecognized version strings."
   (cl-multiple-value-bind (stdout stderr exitcode) (apply #'nix--process args)
     (unless (zerop exitcode)
       (error "%s" stderr))
-    ;; cut-off the trailing newline
-    (string-trim-right stdout)))
+    (string-remove-suffix "\n" stdout)))
 
 (defun nix--process-json (&rest args)
-  (json-read-from-string
-    (apply #'nix--process-string args)))
+  (if (and (fboundp 'json-available-p) (json-available-p))
+      (json-parse-string (apply #'nix--process-string args)
+			 :array-type 'array :object-type 'alist)
+    (json-read-from-string (apply #'nix--process-string args))))
 
 (defun nix--process-lines (&rest args)
   (seq-remove #'string-empty-p
@@ -386,6 +386,11 @@ Return nil for unrecognized version strings."
   ;; https://github.com/NixOS/nix/issues/2474 is resolved
   (let ((result (apply #'nix--process args)))
     (json-read-from-string (car result))))
+
+(defmacro nix--process-let-alist (args &rest body)
+  "Run `nix--process-json' on ARGS and bind its keys around BODY."
+  `(let-alist (nix--process-json ,@args)
+     ,@body))
 
 (provide 'nix)
 ;;; nix.el ends here
