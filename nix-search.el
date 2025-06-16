@@ -73,41 +73,50 @@
 (nix-search-create-keymap)
 (nix-search-create-menu)
 
-(define-derived-mode nix-search-mode special-mode "Nix Search"
+(defvar-local nix-search--results nil
+  "Entries displayed in the current `nix-search-mode' buffer.")
+
+(put 'nix-search--results 'permanent-local t)
+
+(defun nix-search--display (results &optional buffer use-flakes search file)
+  (unless buffer (setq buffer (generate-new-buffer "*nix search*")))
+  (with-current-buffer buffer
+    (unless (derived-mode-p 'nix-search-mode)
+      (nix-search-mode))
+    (setq nix-search--filter search
+	  nix-search--file file
+	  nix-search--use-flakes use-flakes
+	  nix-search--results
+	  (cl-loop for x below (length results)
+		   for el = (cdr (elt results x))
+		   collect
+		   (list (number-to-string x)
+			 (let-alist el
+			   (vector
+			    (propertize (if use-flakes .pname .pkgName)
+					'face 'nix-search-pname)
+			    (propertize .version 'face 'nix-search-version)
+			    (propertize .description
+					'face 'nix-search-description))))))
+    (setq tabulated-list-entries nix-search--results)
+    (tabulated-list-print t))
+  (display-buffer buffer))
+
+(define-derived-mode nix-search-mode tabulated-list-mode "Nix-Search"
   "Major mode for showing Nix search results.
 
 \\{nix-search-mode-map}"
   :interactive nil
   :group 'nix-mode
   (setq-local revert-buffer-function #'nix-search--refresh)
+  (setq tabulated-list-format [("Name" 30 t)
+			       ("Version" 30 t)
+			       ("Description" 0 t)]) ;; last column takes what left
+  (setq-local tabulated-list-entries nix-search--results)
+  (setq tabulated-list-sort-key (cons "Name" nil))
+  (tabulated-list-init-header)
+  (tabulated-list-print t))
 
-  (read-only-mode 1))
-
-;;;###autoload
-(defun nix-search--display (results &optional buffer use-flakes search file)
-  (unless buffer (setq buffer (generate-new-buffer "*nix search*")))
-  (with-current-buffer buffer
-    (unless (derived-mode-p 'nix-search-mode)
-      (nix-search-mode))
-    (setq-local nix-search--filter search)
-    (setq-local nix-search--file file)
-    (setq-local nix-search--use-flakes use-flakes)
-    (let ((inhibit-read-only t))
-      (erase-buffer)
-      (insert "-------------------------------------------------------------------------------\n")
-      (dolist (entry results)
-	(let ((pname (if use-flakes
-			 (alist-get 'pname (cdr entry))
-		       (alist-get 'pkgName (cdr entry))))
-	      (version (alist-get 'version (cdr entry)))
-	      (description (alist-get 'description (cdr entry))))
-	  (put-text-property 0 (length pname) 'face 'nix-search-pname pname)
-	  (put-text-property 0 (length version) 'face 'nix-search-version version)
-	  (put-text-property 0 (length description) 'face 'nix-search-description description)
-	  (insert (format "* %s (%s)\n%s\n" pname version description))
-	  (insert "-------------------------------------------------------------------------------\n")
-	  ))))
-  (display-buffer buffer))
 
 ;;;###autoload
 (defun nix-search (search &optional file buffer)
